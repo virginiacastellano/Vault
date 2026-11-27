@@ -1,45 +1,46 @@
-# Vault — Reentrancy: exploit & fix
+# 🔐 Vault — Ataque de reentrancy y cómo corregirlo
 
 [![Foundry tests](https://github.com/virginiacastellano/Vault/actions/workflows/test.yml/badge.svg)](https://github.com/virginiacastellano/Vault/actions/workflows/test.yml)
 
-A minimal ETH vault where users deposit and withdraw their own balance.
-The repo keeps the **original vulnerable version**, a **test that exploits it**, and the **fixed contract**.
+Una bóveda de ETH donde cada usuario deposita y retira su propio saldo.
+El repo guarda **la versión original vulnerable**, **un test que la ataca** y **el contrato corregido**.
 
-## The bug
+## 🐛 El error
 
-The first version of `withdrawAll()` sent ETH *before* updating the balance:
+La primera versión de `withdrawAll()` enviaba el ETH *antes* de actualizar el saldo:
 
 ```solidity
 (bool success, ) = msg.sender.call{value: amount}("");
 require(success);
-balances[msg.sender] = 0; // too late
+balances[msg.sender] = 0; // demasiado tarde
 ```
 
-A malicious contract can re-enter `withdrawAll()` from its `receive()` function while its balance is still non-zero, and drain the vault — the same class of bug behind The DAO hack (2016).
+Un contrato malicioso puede volver a llamar a `withdrawAll()` desde su función `receive()` mientras su saldo todavía no es cero, y vaciar la bóveda. Es el mismo tipo de error que causó el hackeo de The DAO en 2016.
 
-`test_Exploit_DrainsVulnerableVault` reproduces it: the attacker deposits **1 ETH** and leaves with **10 ETH**, including other users' funds.
+El test `test_Exploit_DrainsVulnerableVault` lo reproduce: el atacante deposita **1 ETH** y se lleva **10 ETH**, incluido el dinero de los demás usuarios.
 
-## The fix — `src/Vault.sol`
+## ✅ La corrección: `src/Vault.sol`
 
-1. **Checks-Effects-Interactions** — the balance is set to zero before the external call.
-2. **`ReentrancyGuard`** (OpenZeppelin) — defense in depth on `withdrawAll()`.
-3. Custom errors and events (`Deposited`, `Withdrawn`) for cheaper reverts and off-chain indexing.
+1. **Checks-Effects-Interactions:** el saldo se pone en cero antes de enviar el ETH.
+2. **`ReentrancyGuard`** de OpenZeppelin como segunda capa de protección.
+3. Errores personalizados y eventos (`Deposited`, `Withdrawn`), más baratos en gas y fáciles de seguir desde fuera de la blockchain.
 
-`test_Exploit_FailsOnFixedVault` runs the same attack against the fixed contract: it reverts and every user's balance is intact.
+El test `test_Exploit_FailsOnFixedVault` lanza el mismo ataque contra el contrato corregido: falla y el saldo de cada usuario queda intacto.
 
-## Structure
+## 📁 Estructura
 
 ```
-src/Vault.sol             # secure version
-src/VulnerableVault.sol   # original version — educational only, DO NOT DEPLOY
-test/Vault.t.sol          # exploit, unit and fuzz tests
+src/Vault.sol             # versión segura
+src/VulnerableVault.sol   # versión original, solo con fines educativos: NO DESPLEGAR
+test/Vault.t.sol          # ataque, tests unitarios y de fuzzing
 ```
 
-## Run it
+## ▶️ Cómo correrlo
 
-Requires [Foundry](https://book.getfoundry.sh/).
+Requiere [Foundry](https://book.getfoundry.sh/).
 
 ```bash
-forge install foundry-rs/forge-std OpenZeppelin/openzeppelin-contracts
+git clone --recursive https://github.com/virginiacastellano/Vault.git
+cd Vault
 forge test -vv
 ```
